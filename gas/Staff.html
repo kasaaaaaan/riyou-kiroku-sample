@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --bg:#F3F4F6; --ink:#1F2328; --sub:#4A525B; --line:#E3E5E8; --in:#1E5AA8; --out:#C25E00; --warn:#FFF4EA; --warn-ink:#7A3A00; }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--bg); color:var(--ink); font-family:'BIZ UDPGothic','Hiragino Sans',sans-serif}
+  button,select,input{font-family:inherit}
+  button{cursor:pointer}
+  .bar{position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:12px 16px; background:#2B3138; color:#fff}
+  .bar b{font-size:20px; margin-right:6px}
+  .bar select,.bar input{height:44px; font-size:17px; border-radius:10px; border:none; padding:0 10px}
+  .bar .me{margin-left:auto; font-size:14px; color:#D5D9DE}
+  .bar button{height:44px; padding:0 14px; border-radius:10px; border:2px solid #8A9199; background:transparent; color:#fff; font-size:16px}
+  .sum{display:flex; flex-wrap:wrap; gap:10px; padding:12px 16px 0; font-size:16px}
+  .sum span{background:#fff; border-radius:20px; padding:6px 14px}
+  .sum .w{background:#FCE3CC; color:var(--warn-ink); font-weight:700}
+  .list{display:flex; flex-direction:column; gap:10px; padding:12px 16px 40px}
+  .card{background:#fff; border-radius:14px; padding:12px 14px; display:grid; grid-template-columns:220px 140px 140px minmax(0,1fr) auto; gap:10px; align-items:center}
+  .card.warn{background:var(--warn)}
+  .who{font-size:19px; font-weight:700} .who small{display:block; font-size:13px; font-weight:400; color:var(--sub)}
+  .t{height:54px; border-radius:10px; border:2px solid #D5D9DE; background:#fff; font-size:20px; font-weight:700; text-align:left; padding:0 10px}
+  .t small{display:block; font-size:11px; font-weight:400; color:var(--sub)}
+  .t.none{border-style:dashed; color:var(--warn-ink)}
+  .lbl{font-size:12px; color:var(--sub); display:block; margin-bottom:2px}
+  .vits{display:flex; flex-wrap:wrap; gap:6px}
+  .chip{background:#EEF3FA; border-radius:8px; padding:6px 8px; font-size:14px; line-height:1.35}
+  .chip b{font-size:12px; color:var(--sub); font-weight:400; display:block}
+  .chip.other{background:#F1ECF7}
+  .acts{display:flex; gap:8px}
+  .acts button{height:48px; padding:0 14px; border-radius:10px; border:2px solid #C9CDD2; background:#fff; font-size:16px; font-weight:700}
+  .acts .pri{background:var(--in); border-color:var(--in); color:#fff}
+  .acts{flex-wrap:wrap}
+  .acts a{display:flex; align-items:center; height:48px; padding:0 14px; border-radius:10px; border:2px solid #C9CDD2; background:#fff; font-size:16px; font-weight:700; color:var(--ink); text-decoration:none}
+  .acts .signed{border-color:#2E7D32; color:#2E7D32}
+  .sigimg{width:100%; border:2px solid var(--line); border-radius:12px; background:#fff}
+  .kv{font-size:15px; line-height:1.7; word-break:break-all} .kv b{display:inline-block; min-width:110px; color:var(--sub); font-weight:400}
+  .okmark{font-weight:700; color:#2E7D32} .ngmark{font-weight:700; color:#B3261E}
+  @media (max-width:900px){
+    .card{grid-template-columns:1fr 1fr}
+    .card .who,.card .vwrap,.card .acts{grid-column:1 / -1}
+  }
+  .modal{position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:10; padding:16px}
+  .modal.on{display:flex}
+  .box{background:#fff; border-radius:20px; padding:22px; width:100%; max-width:520px; max-height:90vh; overflow:auto; display:flex; flex-direction:column; gap:12px}
+  .box h2{margin:0; font-size:22px}
+  .box label{display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:19px}
+  .box input,.box textarea{height:50px; font-size:22px; padding:0 10px; border:2px solid #C9CDD2; border-radius:10px; width:170px}
+  .box textarea{height:70px; width:100%; font-size:17px; padding:8px}
+  .bp{display:flex; align-items:center; gap:6px} .bp input{width:90px}
+  .scenes{display:flex; gap:8px} .scenes button{flex:1; height:48px; border-radius:10px; border:2px solid #C9CDD2; background:#fff; font-size:18px; font-weight:700}
+  .scenes button.on{background:var(--in); border-color:var(--in); color:#fff}
+  .mact{display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap}
+  .mact button{height:52px; padding:0 18px; border-radius:12px; border:2px solid #C9CDD2; background:#fff; font-size:18px; font-weight:700}
+  .mact .pri{background:var(--in); border-color:var(--in); color:#fff}
+  .err{color:#B3261E; font-size:16px; min-height:20px; margin:0}
+  .hist{width:100%; border-collapse:collapse; font-size:15px}
+  .hist td,.hist th{padding:8px 6px; border-bottom:1px solid #EEF0F2; text-align:left}
+  .hist button{border:none; background:none; color:#B3261E; font-size:14px; text-decoration:underline}
+  .toast{position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#2B3138; color:#fff; padding:12px 20px; border-radius:12px; font-size:17px; display:none; z-index:20}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>利用記録</b>
+  <select id="site" onchange="changeSite()" aria-label="事業所"></select>
+  <input type="date" id="date" onchange="load()" aria-label="日付">
+  <button onclick="load()">最新にする</button>
+  <span class="me" id="me"></span>
+</div>
+<div class="sum" id="sum"></div>
+<div class="list" id="list"></div>
+
+<!-- 時刻 -->
+<div class="modal" id="mTime"><div class="box">
+  <h2 id="tTitle"></h2>
+  <label>時刻 <input type="time" id="tVal"></label>
+  <p class="err" id="tErr"></p>
+  <div class="mact">
+    <button onclick="nowTo('tVal')">今の時刻</button>
+    <button onclick="saveTime(true)">消す</button>
+    <button onclick="closeM('mTime')">やめる</button>
+    <button class="pri" onclick="saveTime(false)">保存</button>
+  </div>
+</div></div>
+
+<!-- バイタル -->
+<div class="modal" id="mVit"><div class="box">
+  <h2 id="vTitle"></h2>
+  <div class="scenes" id="scenes"></div>
+  <label>測定時刻 <input type="time" id="vTime"></label>
+  <label>体温（℃） <input id="vTemp" inputmode="decimal" placeholder="36.5"></label>
+  <label>血圧 <span class="bp"><input id="vHi" inputmode="numeric" placeholder="上">／<input id="vLo" inputmode="numeric" placeholder="下"></span></label>
+  <label>脈拍（回/分） <input id="vPulse" inputmode="numeric" placeholder="72"></label>
+  <label>SpO2（％） <input id="vSpo2" inputmode="numeric" placeholder="98"></label>
+  <textarea id="vMemo" placeholder="メモ（例：測定できず、拒否、再検あり）"></textarea>
+  <p class="err" id="vErr"></p>
+  <div class="mact">
+    <button onclick="closeM('mVit')">やめる</button>
+    <button class="pri" id="vSave" onclick="saveVit()">保存</button>
+  </div>
+</div></div>
+
+<!-- 履歴 -->
+<div class="modal" id="mHist"><div class="box" style="max-width:760px">
+  <h2 id="hTitle"></h2>
+  <div id="hBody">読み込み中…</div>
+  <div class="mact"><button onclick="closeM('mHist')">閉じる</button></div>
+</div></div>
+
+<!-- サイン（確認記録） -->
+<div class="modal" id="mSign"><div class="box" style="max-width:760px">
+  <h2 id="sTitle"></h2>
+  <div id="sBody">読み込み中…</div>
+  <div class="mact"><button id="sCancel" onclick="cancelSig()">取り消す</button><button onclick="closeM('mSign')">閉じる</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const BOOT = <?!= boot ?>;
+const SCENES = ['朝', '昼', '夕', '随時'];
+const S = { board:null, edit:null, scene:'朝' };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none',3000); }
+const fail = e => toast('エラー：' + (e.message || e));
+const anyModal = () => document.querySelector('.modal.on');
+function closeM(id){ $(id).classList.remove('on'); }
+function nowTo(id){ const n=new Date(); $(id).value = String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'); }
+
+/* 初期表示：前回選んだ事業所を覚えておく */
+(function init(){
+  let saved = ''; try { saved = localStorage.getItem('nk_site') || ''; } catch(e){}
+  const first = BOOT.site || saved || (BOOT.sites[0] && BOOT.sites[0].id);
+  $('site').innerHTML = BOOT.sites.map(s => '<option value="'+esc(s.id)+'"'+(s.id===first?' selected':'')+'>'+esc(s.name)+'</option>').join('');
+  const n = new Date(); $('date').value = n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');
+  load();
+  setInterval(() => { if (!anyModal() && !document.hidden) load(); }, 15000);   // 15秒ごとに他の端末の入力を反映
+})();
+function changeSite(){ try { localStorage.setItem('nk_site', $('site').value); } catch(e){} load(); }
+
+function load(){
+  google.script.run.withSuccessHandler(b => { S.board = b; render(); }).withFailureHandler(fail).getBoard($('site').value, $('date').value);
+}
+
+function render(){
+  const b = S.board, us = b.users;
+  $('me').textContent = b.me ? '入力者：' + b.me : '';
+  const isDay = b.site.type === '通所';
+  const noIn = us.filter(u => !u.arrive).length, noOut = us.filter(u => u.arrive && !u.leave).length;
+  const noVit = us.filter(u => !u.vitals.length).length;
+  $('sum').innerHTML = '<span>予定 '+us.length+'人</span>' +
+    (isDay ? '<span class="'+(noIn?'w':'')+'">来た記録なし '+noIn+'人</span><span>まだいる '+noOut+'人</span>' : '') +
+    '<span class="'+(noVit?'w':'')+'">今日のバイタルなし '+noVit+'人</span>' +
+    (isDay && b.date === b.today ? '<span>iPad用：<a href="'+esc(BOOT.url)+'?site='+encodeURIComponent(b.site.id)+'">このURL</a></span>' : '');
+
+  $('list').innerHTML = us.map(u => {
+    const chips = u.vitals.length ? u.vitals.map(v =>
+      '<span class="chip'+(v.site !== b.site.name ? ' other' : '')+'"><b>'+esc(v.scene)+' '+esc(v.time)+'・'+esc(v.site)+'</b>'+
+      esc([v.temp && v.temp+'℃', v.bpHigh && v.bpHigh+'/'+v.bpLow, v.pulse && '脈'+v.pulse, v.spo2 && 'SpO2 '+v.spo2, v.memo].filter(Boolean).join('　'))+'</span>').join('')
+      : '<span style="color:var(--warn-ink)">なし</span>';
+    return '<div class="card'+(isDay && !u.arrive ? ' warn' : '')+'">'+
+      '<div class="who"><span style="color:'+esc(u.color)+'">'+esc(u.mark)+'</span> '+esc(u.fullName)+'<small>'+esc(u.name)+(u.planned?'':'（予定外）')+'</small></div>'+
+      (isDay ? timeBtn(u,'in') + timeBtn(u,'out') : '<div></div><div></div>')+
+      '<div class="vwrap"><span class="lbl">今日のバイタル（全事業所）</span><div class="vits">'+chips+'</div></div>'+
+      '<div class="acts"><button class="pri" onclick="openVit(\''+esc(u.id)+'\')">＋バイタル</button><button onclick="openHist(\''+esc(u.id)+'\')">履歴</button>'+
+        u.signs.map(g => '<button class="signed" onclick="openSig(\''+esc(g.id)+'\')">確認済 '+esc(g.signer)+' '+esc(g.at)+'</button>').join('')+
+        '<a href="'+esc(BOOT.url)+'?page=sign&site='+encodeURIComponent(b.site.id)+'&user='+encodeURIComponent(u.id)+'&date='+encodeURIComponent(b.date)+'">サイン</a></div>'+
+    '</div>';
+  }).join('') || '<p>この日の予定者はいません</p>';
+}
+
+function timeBtn(u, mode){
+  const t = mode==='in' ? u.arrive : u.leave, by = mode==='in' ? u.arriveBy : u.leaveBy;
+  return '<div><span class="lbl">'+(mode==='in'?'来た':'帰った')+'</span><button class="t'+(t?'':' none')+'" onclick="openTime(\''+esc(u.id)+'\',\''+mode+'\')">'+
+    (t ? esc(t)+'<small>'+esc(by)+'</small>' : '未')+'</button></div>';
+}
+
+/* 時刻 */
+function openTime(id, mode){
+  const u = S.board.users.find(x => x.id===id);
+  S.edit = { id:id, mode:mode };
+  $('tTitle').textContent = u.fullName + '　' + (mode==='in' ? '来た時刻' : '帰った時刻');
+  $('tVal').value = (mode==='in' ? u.arrive : u.leave) || '';
+  $('tErr').textContent = '';
+  $('mTime').classList.add('on');
+}
+function saveTime(clear){
+  const v = clear ? '' : $('tVal').value;
+  if (!clear && !v) { $('tErr').textContent = '時刻を入れてください'; return; }
+  google.script.run.withSuccessHandler(() => { closeM('mTime'); toast('保存しました'); load(); })
+    .withFailureHandler(e => { $('tErr').textContent = e.message || e; })
+    .staffSetTime($('site').value, S.edit.id, $('date').value, S.edit.mode, v);
+}
+
+/* バイタル */
+function openVit(id){
+  const u = S.board.users.find(x => x.id===id);
+  S.edit = { id:id };
+  const h = new Date().getHours(); S.scene = h < 11 ? '朝' : (h < 16 ? '昼' : '夕');
+  renderScenes();
+  $('vTitle').textContent = u.fullName + '　バイタル';
+  ['vTemp','vHi','vLo','vPulse','vSpo2','vMemo'].forEach(k => $(k).value = '');
+  nowTo('vTime'); $('vErr').textContent = ''; $('vSave').disabled = false;
+  $('mVit').classList.add('on');
+}
+function renderScenes(){
+  $('scenes').innerHTML = SCENES.map(s => '<button class="'+(s===S.scene?'on':'')+'" onclick="S.scene=\''+s+'\';renderScenes()">'+s+'</button>').join('');
+}
+function saveVit(){
+  const v = { scene:S.scene, date:$('date').value, time:$('vTime').value, temp:$('vTemp').value.trim(), bpHigh:$('vHi').value.trim(),
+              bpLow:$('vLo').value.trim(), pulse:$('vPulse').value.trim(), spo2:$('vSpo2').value.trim(), memo:$('vMemo').value.trim() };
+  if (v.temp && (+v.temp < 34 || +v.temp > 42)) { $('vErr').textContent = '体温の値を確認してください'; return; }
+  if (v.spo2 && (+v.spo2 < 50 || +v.spo2 > 100)) { $('vErr').textContent = 'SpO2の値を確認してください'; return; }
+  if ((v.bpHigh && !v.bpLow) || (!v.bpHigh && v.bpLow)) { $('vErr').textContent = '血圧は上と下の両方を入れてください'; return; }
+  $('vSave').disabled = true;
+  google.script.run.withSuccessHandler(() => { closeM('mVit'); toast('バイタルを保存しました'); load(); })
+    .withFailureHandler(e => { $('vSave').disabled = false; $('vErr').textContent = e.message || e; })
+    .addVital($('site').value, S.edit.id, v);
+}
+
+/* 履歴（全事業所・7日分） */
+function openHist(id){
+  const u = S.board.users.find(x => x.id===id);
+  S.edit = { id:id };
+  $('hTitle').textContent = u.fullName + '　バイタル履歴（7日・全事業所）';
+  $('hBody').textContent = '読み込み中…';
+  $('mHist').classList.add('on');
+  google.script.run.withSuccessHandler(rows => {
+    $('hBody').innerHTML = rows.length ? '<table class="hist"><tr><th>日時</th><th>場面</th><th>事業所</th><th>体温</th><th>血圧</th><th>脈</th><th>SpO2</th><th>メモ</th><th></th></tr>'+
+      rows.map(v => '<tr><td>'+esc(v.date.slice(5))+' '+esc(v.time)+'</td><td>'+esc(v.scene)+'</td><td>'+esc(v.site)+'</td><td>'+esc(v.temp)+'</td><td>'+
+        esc(v.bpHigh ? v.bpHigh+'/'+v.bpLow : '')+'</td><td>'+esc(v.pulse)+'</td><td>'+esc(v.spo2)+'</td><td>'+esc(v.memo)+'</td>'+
+        '<td><button onclick="delVit(\''+esc(v.id)+'\')">取消</button></td></tr>').join('')+'</table>'
+      : '<p>記録はありません</p>';
+  }).withFailureHandler(fail).getVitalHistory(id, 7);
+}
+function delVit(rid){
+  if (!window.confirm('このバイタル記録を取り消しますか？（記録には残ります）')) return;
+  google.script.run.withSuccessHandler(() => { toast('取り消しました'); openHist(S.edit.id); load(); }).withFailureHandler(fail).deleteVital(rid);
+}
+
+/* サイン（確認記録）を見る：ハッシュを計算しなおして、確認したときから変わっていないか確かめる */
+function openSig(id){
+  S.sig = id;
+  $('sTitle').textContent = '確認記録 ' + id;
+  $('sBody').textContent = '読み込み中…';
+  $('mSign').classList.add('on');
+  google.script.run.withSuccessHandler(g => {
+    const snap = JSON.parse(g.snapshot);
+    $('sBody').innerHTML = '<img class="sigimg" alt="サイン" src="'+esc(g.image)+'">'+
+      '<div class="kv"><b>確認した人</b>'+esc(g.signer)+(g.signerName?'（'+esc(g.signerName)+'）':'')+(g.reason?'　理由：'+esc(g.reason):'')+
+      '<br><b>日時</b>'+esc(g.at)+'<br><b>記録者</b>'+esc(g.who)+'<br><b>端末</b>'+esc(g.device)+
+      '<br><b>確認した内容</b>来た '+esc(snap['来た']||'―')+'／帰った '+esc(snap['帰った']||'―')+'<br>'+snap['バイタル'].map(esc).join('<br>')+
+      '<br><b>ハッシュ</b>'+esc(g.hash)+
+      '<br><b>改ざんチェック</b>'+(g.intact ? '<span class="okmark">OK（確認したときから変わっていません）</span>' : '<span class="ngmark">NG（保存後に中身か画像が変わっています）</span>')+
+      (g.canceled ? '<br><b>取消</b>'+esc(g.canceled) : '')+'</div>';
+    $('sCancel').style.display = g.canceled ? 'none' : '';
+  }).withFailureHandler(e => { $('sBody').textContent = e.message || e; }).getSign(id);
+}
+function cancelSig(){
+  const reason = window.prompt('取り消す理由（記録には残ります）');
+  if (!reason) return;
+  google.script.run.withSuccessHandler(() => { closeM('mSign'); toast('取り消しました'); load(); }).withFailureHandler(fail).cancelSign(S.sig, reason);
+}
+</script>
+</body>
+</html>

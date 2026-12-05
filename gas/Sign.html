@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --bg:#FAFAF7; --ink:#1F2328; --sub:#4A525B; --line:#E3E5E8; --in:#1E5AA8; --out:#C25E00; }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; min-height:100%; background:var(--bg); color:var(--ink); font-family:'BIZ UDPGothic','Hiragino Sans',sans-serif}
+  button,input,select{font-family:inherit}
+  button{cursor:pointer; touch-action:manipulation}
+  header{min-height:80px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 24px; border-bottom:2px solid var(--line); background:#fff}
+  header .h{display:flex; align-items:center; gap:14px; flex-wrap:wrap}
+  header .mk{font-size:40px; line-height:1} header b{font-size:30px} header span{font-size:20px; color:var(--sub)}
+  .back{height:56px; padding:0 24px; border-radius:14px; border:2px solid #C9CDD2; background:#fff; font-size:22px; font-weight:700; color:var(--ink); text-decoration:none; display:flex; align-items:center}
+  main{display:flex; gap:24px; padding:20px 24px 24px}
+  .left{width:46%; display:flex; flex-direction:column; gap:16px}
+  .right{flex:1; display:flex; flex-direction:column; gap:14px; min-width:0}
+  .times{display:flex; gap:14px}
+  .box{flex:1; background:#fff; border:2px solid var(--line); border-radius:20px; padding:14px 18px}
+  .box span{display:block; font-size:19px; color:var(--sub)} .box b{font-size:42px}
+  .vit{background:#fff; border:2px solid var(--line); border-radius:20px; padding:14px 18px; font-size:19px; line-height:1.7}
+  .vit h3{margin:0 0 4px; font-size:18px; color:var(--sub)}
+  .q{font-size:22px; font-weight:700}
+  .who{display:flex; gap:10px}
+  .who button{flex:1; height:64px; border-radius:16px; border:3px solid #C9CDD2; background:#fff; font-size:23px; font-weight:700}
+  .who button[aria-pressed="true"]{background:var(--in); border-color:var(--in); color:#fff}
+  .extra{display:flex; gap:10px; align-items:center; font-size:19px; flex-wrap:wrap}
+  .extra input,.extra select{height:52px; font-size:20px; border:2px solid #C9CDD2; border-radius:12px; padding:0 10px; min-width:200px}
+  .pad{position:relative; height:330px; border:3px dashed #8A9199; border-radius:24px; background:#fff; touch-action:none}
+  .pad canvas{position:absolute; inset:0; width:100%; height:100%; border-radius:22px}
+  .pad .hint{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:30px; color:#5F6770; pointer-events:none}
+  .pad .sub{position:absolute; left:22px; bottom:14px; font-size:16px; color:var(--sub); pointer-events:none}
+  .acts{display:flex; gap:14px}
+  .acts button{height:92px; border-radius:22px; font-size:28px; font-weight:700; white-space:nowrap; padding:0 12px}
+  .redo{width:210px; border:3px solid #8A9199; background:#fff}
+  .ok{flex:1; border:none; background:var(--in); color:#fff; font-size:34px !important}
+  .ok:disabled{opacity:.5}
+  .err{color:#B3261E; font-size:18px; min-height:22px; margin:0}
+  .done{position:fixed; inset:0; background:var(--bg); display:none; flex-direction:column; align-items:center; justify-content:center; gap:20px; text-align:center; padding:24px}
+  .done.on{display:flex}
+  .done b{font-size:56px; color:var(--in)} .done p{font-size:18px; color:var(--sub); word-break:break-all; max-width:700px}
+  @media (max-width:900px){ main{flex-direction:column} .left{width:100%} .acts button{height:72px} .redo{width:180px; font-size:24px !important} }
+</style>
+</head>
+<body>
+<header>
+  <div class="h" id="head">読み込み中…</div>
+  <a class="back" id="back" href="#">もどる</a>
+</header>
+<main id="main" hidden>
+  <section class="left">
+    <div class="times">
+      <div class="box"><span>きた</span><b id="tIn" style="color:var(--in)"></b></div>
+      <div class="box"><span>かえる</span><b id="tOut" style="color:var(--out)"></b></div>
+    </div>
+    <div class="vit"><h3>きょう の からだ（バイタル）</h3><div id="vits"></div></div>
+  </section>
+  <section class="right">
+    <div class="q">だれ が かくにん しますか？</div>
+    <div class="who" id="who"></div>
+    <div class="extra" id="extra"></div>
+    <div class="pad" id="pad">
+      <canvas id="cv" aria-label="サインを書くところ"></canvas>
+      <div class="hint" id="hint">ここ に サイン（ゆび で かいてね）</div>
+      <div class="sub">○ や レ でも だいじょうぶ</div>
+    </div>
+    <p class="err" id="err"></p>
+    <div class="acts">
+      <button class="redo" onclick="clearPad()">かきなおす</button>
+      <button class="ok" id="okBtn" onclick="save()">かくにん しました</button>
+    </div>
+  </section>
+</main>
+<div class="done" id="done">
+  <b>ありがとう ございました</b>
+  <p id="doneInfo"></p>
+  <a class="back" id="back2" href="#">もどる</a>
+</div>
+
+<script>
+const BOOT = <?!= boot ?>;
+const SIGNERS = [['本人', 'ほんにん'], ['家族', 'かぞく'], ['職員の代筆', '職員の代筆']];
+const REASONS = ['手がふるえて書けない', '本人が内容を確認できない（区分C）', 'その他'];
+const S = { view:null, signer:'本人', strokes:0 };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const back = BOOT.url + '?page=staff&site=' + encodeURIComponent(BOOT.site);
+$('back').href = $('back2').href = back;
+
+google.script.run.withSuccessHandler(v => { S.view = v; render(); })
+  .withFailureHandler(e => { $('head').textContent = 'ひらけません：' + (e.message || e); })
+  .getSignView(BOOT.site, BOOT.user, BOOT.date);
+
+function render(){
+  const v = S.view, u = v.user, snap = JSON.parse(v.snapshot), p = v.date.split('-');
+  $('head').innerHTML = '<span class="mk" style="color:'+esc(u.color)+'">'+esc(u.mark)+'</span><b>'+esc(u.name)+' さん</b>'+
+    '<span>'+Number(p[1])+'月'+Number(p[2])+'日（'+esc(v.weekday)+'）'+esc(v.site.name)+'</span>';
+  $('tIn').textContent = snap['来た'] || '―';
+  $('tOut').textContent = snap['帰った'] || '―';
+  $('vits').innerHTML = snap['バイタル'].length ? snap['バイタル'].map(esc).join('<br>') : 'なし';
+  renderWho();
+  $('main').hidden = false;
+  sizePad();
+}
+
+function renderWho(){
+  $('who').innerHTML = SIGNERS.map(s => '<button aria-pressed="'+(s[0]===S.signer)+'" onclick="S.signer=\''+s[0]+'\';renderWho()">'+s[1]+'</button>').join('');
+  $('extra').innerHTML = S.signer === '家族' ? '<label>続柄 <input id="xName" placeholder="例：母"></label>'
+    : S.signer === '職員の代筆' ? '<label>代筆の理由 <select id="xReason">'+REASONS.map(r => '<option>'+esc(r)+'</option>').join('')+'</select></label>'+
+      '<input id="xMemo" placeholder="その他のときの理由・メモ">' : '';
+}
+
+/* サイン欄（指・ペン・マウス） */
+const cv = $('cv'), ctx = cv.getContext('2d');
+function sizePad(){
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.round(r.width); cv.height = Math.round(r.height);   // 画像を小さく保つため等倍
+  ctx.lineWidth = 4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#1F2328';
+  S.strokes = 0; $('hint').style.display = '';
+}
+let last = null;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); last = [e.offsetX, e.offsetY]; $('hint').style.display = 'none'; });
+cv.addEventListener('pointermove', e => {
+  if (!last) return;
+  ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(e.offsetX, e.offsetY); ctx.stroke();
+  last = [e.offsetX, e.offsetY]; S.strokes++;
+});
+['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { last = null; }));
+function clearPad(){ ctx.clearRect(0, 0, cv.width, cv.height); S.strokes = 0; $('hint').style.display = ''; $('err').textContent = ''; }
+
+function save(){
+  if (S.strokes < 3) { $('err').textContent = 'サイン欄に かいてね'; return; }
+  const reason = S.signer === '職員の代筆' ? [$('xReason').value, $('xMemo').value.trim()].filter(Boolean).join('：') : '';
+  if (S.signer === '職員の代筆' && $('xReason').value === 'その他' && !$('xMemo').value.trim()) { $('err').textContent = 'その他の理由を入れてください'; return; }
+  const s = { snapshot:S.view.snapshot, image:cv.toDataURL('image/png'), signer:S.signer,
+              signerName: S.signer === '家族' ? $('xName').value.trim() : '', reason:reason, device:navigator.userAgent };
+  $('okBtn').disabled = true; $('err').textContent = 'ほぞん しています…';
+  google.script.run.withSuccessHandler(r => {
+    $('doneInfo').textContent = '確認ID ' + r.id + '／ハッシュ ' + r.hash;
+    $('done').classList.add('on');
+  }).withFailureHandler(e => { $('okBtn').disabled = false; $('err').textContent = e.message || e; })
+    .saveSign(BOOT.site, BOOT.user, BOOT.date, s);
+}
+</script>
+</body>
+</html>

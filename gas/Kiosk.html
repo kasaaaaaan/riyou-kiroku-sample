@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{ --bg:#FAFAF7; --ink:#1F2328; --sub:#4A525B; --line:#E3E5E8; --in:#1E5AA8; --out:#C25E00; }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family:'BIZ UDPGothic','Hiragino Sans',sans-serif; -webkit-user-select:none; user-select:none; overscroll-behavior:none}
+  button{font-family:inherit; cursor:pointer; touch-action:manipulation}
+  header{height:72px; display:flex; align-items:center; justify-content:space-between; padding:0 24px; background:#fff; border-bottom:2px solid var(--line)}
+  header b{font-size:26px} header span{font-size:26px; color:var(--sub); margin-left:16px}
+  .lead{margin:16px 24px 0; font-size:30px; font-weight:700}
+  .grid{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:16px; padding:16px 24px 24px}
+  .tile{position:relative; height:220px; border-radius:24px; border:3px solid #D5D9DE; background:#fff;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:10px; overflow:hidden}
+  .tile:active{border-color:var(--ink); transform:scale(.98)}
+  .tile.here{border-color:var(--in)}
+  .tile.gone{background:#EEF0F2; border-color:#EEF0F2; opacity:.55}
+  .ph{width:120px; height:120px; border-radius:20px; background:#E9ECEF; display:flex; align-items:center; justify-content:center; overflow:hidden}
+  .ph img{width:100%; height:100%; object-fit:cover}
+  .ph .m{font-size:84px; line-height:1}
+  .mk{font-size:30px; line-height:1}
+  .nm{font-size:22px; font-weight:700}
+  .badge{position:absolute; top:0; left:0; right:0; height:30px; display:flex; align-items:center; justify-content:center; font-size:17px; font-weight:700; color:#fff}
+  .here .badge{background:var(--in)} .gone .badge{background:#8A9199}
+
+  /* 結果（2工程目：見るだけ） */
+  .res{position:fixed; inset:0; background:var(--bg); display:none; flex-direction:column; align-items:center; justify-content:center; gap:18px; text-align:center}
+  .res.on{display:flex}
+  .res .ph{width:240px; height:240px; border-radius:36px} .res .ph .m{font-size:160px}
+  .res .g{font-size:64px; font-weight:700} .res .nm{font-size:48px} .res .t{font-size:40px; color:var(--sub)}
+  .undo{position:fixed; right:24px; bottom:24px; height:56px; padding:0 20px; border-radius:14px; border:2px solid #C9CDD2; background:#fff; color:var(--sub); font-size:18px}
+  .wait{font-size:40px; color:var(--sub)}
+  .chooser{padding:40px; display:flex; flex-direction:column; gap:16px; max-width:640px}
+  .chooser a{display:block; padding:22px; border-radius:16px; background:#fff; border:2px solid var(--line); font-size:26px; color:var(--ink); text-decoration:none}
+  .toast{position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#2B3138; color:#fff; padding:12px 20px; border-radius:12px; font-size:18px; display:none}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="res" id="res">
+  <div class="ph" id="rPh"></div>
+  <div class="g" id="rG"></div>
+  <div class="nm" id="rNm"></div>
+  <div class="t" id="rT"></div>
+  <button class="undo" id="undoBtn" onclick="undo()">まちがい（とりけす）</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const BOOT = <?!= boot ?>;
+const S = { board:null, busy:false, last:null, timer:null };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none',3500); }
+
+/* 事業所の指定がないときは選ぶ画面 */
+if (!BOOT.site) {
+  $('app').innerHTML = '<div class="chooser"><h1>どの事業所のiPadですか？</h1>' +
+    BOOT.sites.filter(s => s.type === '通所').map(s =>
+      '<a href="' + esc(BOOT.url) + '?site=' + encodeURIComponent(s.id) + '">' + esc(s.name) + '</a>').join('') +
+    '<p style="color:#4A525B">選んだあとのURLを、iPadのホーム画面に追加してください。</p></div>';
+} else {
+  load(); setInterval(load, 15000);
+  setInterval(tick, 1000);
+}
+
+function load(){
+  google.script.run.withSuccessHandler(b => { S.board = b; render(); })
+    .withFailureHandler(e => toast('つながりません：' + (e.message || e))).getBoard(BOOT.site);
+}
+function tick(){ const n=new Date(), c=$('clock'); if (c) c.textContent = n.getHours()+':'+String(n.getMinutes()).padStart(2,'0'); }
+function photo(u){
+  return u.photo ? '<img src="https://drive.google.com/thumbnail?id='+encodeURIComponent(u.photo)+'&sz=w400" alt="">'
+                 : '<span class="m" style="color:'+esc(u.color)+'">'+esc(u.mark)+'</span>';
+}
+
+function render(){
+  const b = S.board, p = b.date.split('-');
+  $('app').innerHTML =
+    '<header><div><b>'+esc(b.site.name)+'</b><span>'+Number(p[1])+'月'+Number(p[2])+'日（'+esc(b.weekday)+'）</span><span id="clock"></span></div></header>'+
+    '<p class="lead">じぶん の しゃしん を おしてね</p>'+
+    '<div class="grid">'+ b.users.map(u => {
+      const st = u.leave ? 'gone' : (u.arrive ? 'here' : '');
+      const badge = u.leave ? '<span class="badge">またね</span>' : (u.arrive ? '<span class="badge">きてるよ</span>' : '');
+      return '<button class="tile '+st+'" onclick="tapUser(\''+esc(u.id)+'\')" aria-label="'+esc(u.name)+'">'+badge+
+        '<div class="ph">'+photo(u)+'</div>'+
+        (u.photo ? '<span class="mk" style="color:'+esc(u.color)+'">'+esc(u.mark)+'</span>' : '')+
+        '<span class="nm">'+esc(u.name)+'</span></button>';
+    }).join('') +'</div>';
+  tick();
+}
+
+/* 1工程目：写真をおす → 2工程目：結果を見る（おさなくていい） */
+function tapUser(id){
+  if (S.busy) return;
+  const u = S.board.users.find(x => x.id === id);
+  if (u.leave) return;                       // もう帰った人は反応しない
+  S.busy = true;
+  showRes(u, '', '', 'きろく しています…', '#4A525B', false);
+  google.script.run.withSuccessHandler(r => {
+    S.busy = false; S.last = { id:id, action:r.action };
+    const M = {
+      in:      ['おはようございます！', r.time + ' に きました', '#1E5AA8', true],
+      out:     ['おつかれさまでした！', r.time + ' に かえります', '#C25E00', true],
+      dup:     ['きてるよ', r.time + ' に きました', '#1E5AA8', false],
+      early:   ['きてるよ', 'かえる とき に また おしてね', '#1E5AA8', false],
+      already: ['またね', r.time + ' に かえりました', '#4A525B', false]
+    }[r.action];
+    showRes(u, M[0], M[1], '', M[2], M[3]);
+    load();
+    clearTimeout(S.timer); S.timer = setTimeout(hideRes, 4000);
+  }).withFailureHandler(e => { S.busy = false; hideRes(); toast((e.message || e) + '　職員にしらせてね'); }).tap(BOOT.site, id);
+}
+
+function showRes(u, g, t, wait, color, canUndo){
+  $('rPh').innerHTML = photo(u);
+  $('rG').textContent = g || wait; $('rG').style.color = color;
+  $('rNm').textContent = u.name + ' さん';
+  $('rT').textContent = t;
+  $('undoBtn').style.display = canUndo ? 'block' : 'none';
+  $('res').classList.add('on');
+}
+function hideRes(){ $('res').classList.remove('on'); }
+
+function undo(){
+  if (!S.last) return;
+  clearTimeout(S.timer);
+  google.script.run.withSuccessHandler(ok => {
+    hideRes(); toast(ok ? 'とりけしました' : 'とりけせませんでした（職員画面で直してください）'); load();
+  }).withFailureHandler(e => { hideRes(); toast(e.message || e); }).undoTap(BOOT.site, S.last.id, S.last.action);
+}
+</script>
+</body>
+</html>

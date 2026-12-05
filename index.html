@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>利用記録 サンプル</title>
+<style>
+  body{margin:0; background:#F3F4F6; color:#1F2328; font-family:'BIZ UDPGothic','Hiragino Sans',sans-serif}
+  #page{position:fixed; inset:0; width:100%; height:100%; border:0}
+  .wrap{max-width:860px; margin:0 auto; padding:24px 16px 60px}
+  h1{font-size:24px} h2{font-size:19px; margin-top:28px}
+  .menu a{display:block; margin:10px 0; padding:18px; border-radius:14px; background:#fff; border:2px solid #E3E5E8; font-size:20px; color:#1F2328; text-decoration:none}
+  .mode{padding:10px 14px; border-radius:10px; background:#FFF4EA; color:#7A3A00}
+  label{display:block; margin:12px 0 4px; font-size:15px}
+  input{width:100%; height:44px; font-size:16px; padding:0 10px; border:2px solid #C9CDD2; border-radius:10px; box-sizing:border-box}
+  button{height:44px; padding:0 16px; margin:12px 8px 0 0; border-radius:10px; border:2px solid #C9CDD2; background:#fff; font-size:16px; cursor:pointer}
+  .pri{background:#1E5AA8; border-color:#1E5AA8; color:#fff}
+  .tbl{overflow:auto; max-height:360px; background:#fff; border-radius:10px}
+  table{border-collapse:collapse; font-size:12px} td,th{border:1px solid #E3E5E8; padding:4px 6px; white-space:nowrap; max-width:260px; overflow:hidden; text-overflow:ellipsis}
+  small{color:#4A525B}
+</style>
+</head>
+<body>
+<script src="runtime.js"></script>
+<script>
+/*
+ * GitHub Pages 版の入口
+ *  ?site=D1           本人用（iPad）
+ *  ?page=staff        職員画面
+ *  ?page=sign&...     帰りの確認（サイン）
+ *  ?page=settings     記録先の設定・保存されたデータを見る
+ * 記録先：設定に GAS のURLがなければ この端末（localStorage）、あれば スプレッドシート＋ドライブ
+ */
+const P = new URLSearchParams(location.search);
+const CFG = JSON.parse(localStorage.getItem('nk_cfg') || '{}');
+const HOME = location.origin + location.pathname;
+const who = () => CFG.who || 'この端末';
+const API = ['getSites', 'getBoard', 'tap', 'undoTap', 'staffSetTime', 'addVital', 'deleteVital', 'getVitalHistory',
+             'getSignView', 'saveSign', 'getSign', 'cancelSign'];
+let codeReady = null;
+
+/* 端末内モード：gas/Code.gs をこのページの中で動かす */
+function localCode(){
+  return codeReady = codeReady || fetch('gas/Code.gs').then(r => r.text()).then(src => {
+    Object.assign(window, makeGasRuntime({ get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) }, who));
+    (0, eval)(src);
+    if (!SpreadsheetApp.getActive().getSheetByName('事業所')) setup();   // 初回だけ仮名のサンプルを作る
+  });
+}
+
+async function call(fn, args){
+  if (API.indexOf(fn) < 0) throw new Error('使えない操作です: ' + fn);
+  args = JSON.parse(JSON.stringify(args));                          // GASと同じく値だけ渡す
+  if (CFG.gasUrl) {
+    // text/plain で送ると、事前確認（CORSのプリフライト）なしでGASに届く
+    const r = await fetch(CFG.gasUrl, { method: 'POST', body: JSON.stringify({ key: CFG.key, who: who(), fn: fn, args: args }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    return j.result;
+  }
+  await localCode();
+  const out = window[fn].apply(null, args);
+  return out === undefined ? undefined : JSON.parse(JSON.stringify(out));
+}
+
+/* google.script.run と同じ書き方で呼べるようにする */
+function runner(ok, ng){
+  return new Proxy({}, { get: (_, k) =>
+    k === 'withSuccessHandler' ? f => runner(f, ng) :
+    k === 'withFailureHandler' ? f => runner(ok, f) :
+    (...a) => { call(k, a).then(r => ok && ok(r), e => ng ? ng(e) : console.error(e)); } });
+}
+window.google = { script: { get run(){ return runner(); } } };
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const modeText = () => CFG.gasUrl ? '記録先：スプレッドシート（GAS）' : '記録先：この端末のブラウザ（ほかの端末とは共有されません）';
+
+/* gas/ の画面を、GASと同じ BOOT を入れて表示する */
+async function showPage(name){
+  const sites = await call('getSites', []);
+  const site = sites.some(s => s.id === P.get('site')) ? P.get('site') : '';
+  const boot = JSON.stringify({ site: site, sites: sites, url: HOME, user: P.get('user') || '', date: P.get('date') || '' }).replace(/</g, '\\u003c');
+  let html = await (await fetch('gas/' + name + '.html')).text();
+  html = html.replace('<?!= boot ?>', () => boot)
+             .replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1"><script>window.google = parent.google;<\/script>');
+  const f = document.createElement('iframe');
+  f.id = 'page'; f.title = name; f.srcdoc = html;
+  document.body.appendChild(f);
+}
+
+function menu(){
+  document.body.insertAdjacentHTML('beforeend', '<div class="wrap"><h1>利用記録 サンプル</h1><p class="mode">'+esc(modeText())+'</p><div class="menu">'+
+    '<a href="?site=D1">本人用（iPad）：生活介護</a><a href="?page=staff">職員画面</a><a href="?page=settings">記録先の設定・保存されたデータを見る</a></div>'+
+    '<p><small>名前・データはすべて仮のものです。実在の利用者の情報は入れないでください。</small></p></div>');
+}
+
+async function settings(){
+  let tables = '';
+  if (!CFG.gasUrl) {
+    await localCode();
+    const sh = window._sheets;
+    tables = Object.keys(sh).map(n => '<h2>'+esc(n)+'（'+Math.max(sh[n].d.length - 1, 0)+'行）</h2><div class="tbl"><table>'+
+      sh[n].d.map((r, i) => '<tr>'+r.map(c => (i ? '<td title="'+esc(c)+'">' : '<th>')+esc(c)).join('')+'</tr>').join('')+'</table></div>').join('') +
+      '<h2>サイン画像（ドライブの代わり）</h2><p>'+Object.keys(localStorage).filter(k => k.startsWith('nk_file_'))
+        .map(k => { const f = JSON.parse(localStorage.getItem(k)); return '<img alt="'+esc(f.name)+'" title="'+esc(f.name)+'" style="height:80px;background:#fff;margin:4px;border:1px solid #ccc" src="data:'+esc(f.type)+';base64,'+esc(f.b64)+'">'; }).join('')+'</p>';
+  } else {
+    tables = '<p>データはGASのスプレッドシート（確認記録・操作ログのシート）と、ドライブの「利用記録_サイン画像（サンプル）」フォルダで確認してください。</p>';
+  }
+  document.body.insertAdjacentHTML('beforeend', '<div class="wrap"><p><a href="'+esc(HOME)+'">← メニュー</a></p><h1>記録先の設定</h1><p class="mode">'+esc(modeText())+'</p>'+
+    '<label>記録者の名前（この端末で記録した人として残ります）<input id="cWho" value="'+esc(CFG.who || '')+'" placeholder="例：職員A"></label>'+
+    '<label>GASのウェブアプリURL（空なら この端末に保存）<input id="cUrl" value="'+esc(CFG.gasUrl || '')+'" placeholder="https://script.google.com/macros/s/.../exec"></label>'+
+    '<label>合言葉（GASのスクリプトプロパティ API_KEY と同じもの）<input id="cKey" type="password" value="'+esc(CFG.key || '')+'"></label>'+
+    '<button class="pri" onclick="saveCfg()">保存</button><button onclick="testCfg()">つながるか試す</button><button onclick="wipe()">この端末のデータを消す</button>'+
+    '<p id="msg"></p>'+tables+'</div>');
+}
+function saveCfg(){
+  const url = document.getElementById('cUrl').value.trim();
+  if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) { document.getElementById('msg').textContent = 'URLの形が違います（…/exec で終わるもの）'; return; }
+  localStorage.setItem('nk_cfg', JSON.stringify({ who: document.getElementById('cWho').value.trim(), gasUrl: url, key: document.getElementById('cKey').value }));
+  location.reload();
+}
+function testCfg(){
+  document.getElementById('msg').textContent = '確かめています…';
+  call('getSites', []).then(s => { document.getElementById('msg').textContent = 'つながりました（事業所 ' + s.length + '件）'; },
+    e => { document.getElementById('msg').textContent = 'つながりません：' + (e.message || e); });
+}
+function wipe(){
+  if (!confirm('この端末に保存したサンプルの記録・サイン画像をすべて消します。元に戻せません。よいですか？')) return;
+  Object.keys(localStorage).filter(k => /^nk_(sheets|props|file_)/.test(k)).forEach(k => localStorage.removeItem(k));
+  location.reload();
+}
+
+const pg = P.get('page');
+const run = pg === 'settings' ? settings() : pg === 'staff' ? showPage('Staff') : pg === 'sign' ? showPage('Sign') : P.get('site') ? showPage('Kiosk') : (menu(), null);
+if (run) run.catch(e => document.body.insertAdjacentHTML('beforeend', '<div class="wrap"><p>ひらけません：'+esc(e.message || e)+'</p><p><a href="?page=settings">記録先の設定</a></p></div>'));
+</script>
+</body>
+</html>
