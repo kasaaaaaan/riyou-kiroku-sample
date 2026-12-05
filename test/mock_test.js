@@ -17,14 +17,16 @@ const at = s => { clock = new RD('2026-11-16T' + s + ':00+09:00'); };
 eval(fs.readFileSync(path.join(__dirname, '..', 'gas', 'Code.gs'), 'utf8'));
 setup();
 
-// 来た／帰るの自動判定
-assert.strictEqual(tap('D1', 'U01').action, 'in');
-at('09:43'); assert.strictEqual(tap('D1', 'U01').action, 'dup');
-at('11:00'); assert.strictEqual(tap('D1', 'U01').action, 'early');
-at('15:05'); assert.strictEqual(tap('D1', 'U01').action, 'out');
-assert.strictEqual(tap('D1', 'U01').action, 'already');
+// きました／かえります
+assert.strictEqual(press('D1', 'U01', 'out').action, 'notyet');           // 来る前に「かえります」
+assert.strictEqual(press('D1', 'U01', 'in').action, 'in');
+assert.strictEqual(press('D1', 'U01', 'in').action, 'already');
+at('11:00'); assert.strictEqual(press('D1', 'U01', 'out').action, 'early'); // 帰りの受付（15:00）より前
+at('15:05'); assert.strictEqual(press('D1', 'U01', 'out').action, 'out');
+assert.strictEqual(press('D1', 'U01', 'out').action, 'already');
 at('15:06'); assert.strictEqual(undoTap('D1', 'U01', 'out'), true);
-assert.strictEqual(tap('D1', 'U01').action, 'out');
+assert.strictEqual(press('D1', 'U01', 'out').action, 'out');
+assert.throws(() => press('D1', 'U01', 'x'), /えらんでね/);
 assert.deepStrictEqual(staffSetTime('D1', 'U02', '2026-11-16', 'in', '9:05'), { time: '09:05' });
 addVital('H1', 'U01', { scene: '朝', time: '07:10', temp: '36.4', bpHigh: '120', bpLow: '78', pulse: '70', spo2: '98' });
 addVital('D1', 'U01', { scene: '昼', temp: '36.8' });
@@ -33,10 +35,16 @@ assert.strictEqual(b.users.length, 8);
 assert.strictEqual(b.users[0].vitals.length, 2);                // ホームの朝＋通所の昼
 assert.deepStrictEqual(getVitalHistory('U01', 7).map(v => v.site), ['生活介護', 'ホームA']);
 
+// 活動の記録（上書き）
+saveActivity('D1', 'U01', '2026-11-16', { meal: 'ぜんぶ', work: 'さんぽ', body: 'げんき', note: 'x' });
+saveActivity('D1', 'U01', '2026-11-16', { meal: 'ぜんぶ たべた', work: 'さんぽ', body: 'げんき', note: '公園まで散歩しました。' });
+assert.strictEqual(_sheets['活動記録'].d.length, 2);
+assert.strictEqual(getBoard('D1').users[0].activity.meal, 'ぜんぶ たべた');
+
 // 電子サイン
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const v = getSignView('D1', 'U01', '2026-11-16');
-assert.ok(v.snapshot.includes('"来た":"09:40"') && v.snapshot.includes('"帰った":"15:06"'));
+assert.ok(v.snapshot.includes('"来た":"09:40"') && v.snapshot.includes('"帰った":"15:06"') && v.snapshot.includes('公園まで散歩'));
 assert.throws(() => saveSign('D1', 'U01', '2026-11-16', { snapshot: v.snapshot, image: PNG, signer: '職員の代筆' }), /理由/);
 assert.throws(() => saveSign('D1', 'U01', '2026-11-16', { snapshot: v.snapshot, image: 'data:image/jpeg;base64,AA', signer: '本人' }), /画像/);
 assert.throws(() => saveSign('D1', 'U01', '2026-11-16', { snapshot: v.snapshot.replace('15:06', '15:30'), image: PNG, signer: '本人' }), /記録が変わりました/);

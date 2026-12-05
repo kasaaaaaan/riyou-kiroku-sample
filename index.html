@@ -35,7 +35,7 @@ const P = new URLSearchParams(location.search);
 const CFG = JSON.parse(localStorage.getItem('nk_cfg') || '{}');
 const HOME = location.origin + location.pathname;
 const who = () => CFG.who || 'この端末';
-const API = ['getSites', 'getBoard', 'tap', 'undoTap', 'staffSetTime', 'addVital', 'deleteVital', 'getVitalHistory',
+const API = ['getSites', 'getBoard', 'press', 'undoTap', 'saveActivity', 'staffSetTime', 'addVital', 'deleteVital', 'getVitalHistory',
              'getSignView', 'saveSign', 'getSign', 'cancelSign'];
 let codeReady = null;
 
@@ -44,7 +44,7 @@ function localCode(){
   return codeReady = codeReady || fetch('gas/Code.gs').then(r => r.text()).then(src => {
     Object.assign(window, makeGasRuntime({ get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) }, who));
     (0, eval)(src);
-    if (!SpreadsheetApp.getActive().getSheetByName('事業所')) setup();   // 初回だけ仮名のサンプルを作る
+    setup();   // ないシートだけ作る（初回は仮名のサンプルも入る）
   });
 }
 

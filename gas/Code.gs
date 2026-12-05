@@ -1,13 +1,13 @@
 /**
- * 利用記録（サンプル版 v3：電子サイン付き）
+ * 利用記録（サンプル版 v4：電子サイン付き）
  *
  * 画面
- *  - iPad（本人用）  : ウェブアプリURL?site=事業所ID
- *      写真をおす → 結果が出る（2工程）。来た／帰るは自動で判定
+ *  - 本人用（iPad・スマホ） : ウェブアプリURL?site=事業所ID
+ *      「きました」か「かえります」をおす → じぶんの写真をおす → 「〇〇さん ですか？」はい → できあがり
  *  - 職員画面         : ウェブアプリURL?page=staff
  *      複数の端末（PC・スマホ・iPad）から同時に使える。時刻の修正、バイタル入力・参照
  *  - 帰りの確認       : ウェブアプリURL?page=sign&site=..&user=..&date=..
- *      その日の記録を見せて、本人・家族・職員の代筆でサインしてもらう
+ *      職員画面から開く。今日の活動の記録を見せて、本人・家族・職員の代筆でサインしてもらう
  *
  * データ（法人共通の1つのスプレッドシート）
  *  - 利用者     : 法人で1人1つの利用者ID（ホームも通所も同じID）
@@ -15,13 +15,14 @@
  *  - 利用予定   : だれが、どの事業所に、何曜日に来るか
  *  - 利用記録   : 1人・1日・1事業所で1行（来た時刻・帰った時刻）
  *  - バイタル   : 測るたびに1行追加（どの事業所で、いつ、だれが測ったか）
+ *  - 活動記録   : 1人・1日・1事業所で1行（ごはん・かつどう・からだ・連絡帳の文）。サインのときに見せる
  *  - 確認記録   : サイン1回で1行。確認時の画面の中身・サイン画像（ドライブ）・ハッシュ値
  *  - 操作ログ   : すべての書き込み・修正の記録
  *
  * 初回だけ setup() を実行してください。
  */
 
-const SH = { SITE: '事業所', USER: '利用者', PLAN: '利用予定', REC: '利用記録', VIT: 'バイタル', SIGN: '確認記録', LOG: '操作ログ' };
+const SH = { SITE: '事業所', USER: '利用者', PLAN: '利用予定', REC: '利用記録', VIT: 'バイタル', ACT: '活動記録', SIGN: '確認記録', LOG: '操作ログ' };
 const HEAD = {
   '事業所':   ['事業所ID', '事業所名', '種別', '提供開始', '提供終了', '帰り受付開始', '有効'],
   '利用者':   ['利用者ID', '氏名', '表示名（ひらがな）', 'マーク', '色', '写真ファイルID', '有効'],
@@ -31,12 +32,12 @@ const HEAD = {
                '帰った時刻', '帰った記録方法', '帰った記録者', '更新日時'],
   'バイタル': ['記録ID', '測定日', '測定時刻', '利用者ID', '氏名', '事業所ID', '場面',
                '体温', '血圧(上)', '血圧(下)', '脈拍', 'SpO2', 'メモ', '記録者', '登録日時', '削除'],
+  '活動記録': ['日付', '事業所ID', '利用者ID', 'ごはん', 'かつどう', 'からだ', '連絡帳', '記録者', '更新日時'],
   '確認記録': ['確認ID', '日付', '事業所ID', '利用者ID', '氏名', '確認者', '確認者名・続柄', '代筆理由',
                '確認内容', 'サイン画像ID', 'ハッシュ(SHA-256)', '端末', '記録者', '登録日時', '取消'],
   '操作ログ': ['日時', '操作', '事業所ID', '利用者ID', '内容', '操作者']
 };
 const TZ = 'Asia/Tokyo';
-const DUP_MIN = 5;          // 来てから5分以内の2回目のタッチは無視（押しなおし対策）
 const UNDO_SEC = 120;       // 本人の押しまちがいを「とりけす」できる時間
 const SIGNERS = ['本人', '家族', '職員の代筆'];
 let CALLER_ = '';           // doPost（GitHub版からの呼び出し）のときの記録者名
@@ -88,7 +89,7 @@ function setup() {
     const sh = ss.insertSheet(name);
     sh.getRange(1, 1, 1, HEAD[name].length).setValues([HEAD[name]]).setFontWeight('bold');
     sh.setFrozenRows(1);
-    if (['利用記録', 'バイタル', '確認記録', '操作ログ'].indexOf(name) >= 0) {
+    if (['利用記録', 'バイタル', '活動記録', '確認記録', '操作ログ'].indexOf(name) >= 0) {
       sh.getRange(1, 1, sh.getMaxRows(), HEAD[name].length).setNumberFormat('@'); // 文字のまま保存
       sh.getRange(1, 1, 1, HEAD[name].length).setFontWeight('bold');
     }
@@ -113,6 +114,7 @@ function getBoard(siteId, date) {
   const order = {}; plans.forEach(p => { order[p['利用者ID']] = Number(p['表示順']) || 999; });
   const vit = readTable_(SH.VIT).filter(v => v['測定日'] === date && v['削除'] !== 'TRUE');
   const siteName = {}; readSites_().forEach(s => { siteName[s.id] = s.name; });
+  const acts = readTable_(SH.ACT).filter(x => x['日付'] === date && x['事業所ID'] === siteId);
   const signs = readTable_(SH.SIGN).filter(x => x['日付'] === date && x['事業所ID'] === siteId && x['取消'] === '');
 
   const list = ids.map(id => {
@@ -125,6 +127,7 @@ function getBoard(siteId, date) {
       leave: r['帰った時刻'] || '', leaveBy: r['帰った記録方法'] || '', leaveWho: r['帰った記録者'] || '',
       vitals: vit.filter(v => v['利用者ID'] === id).map(v => vitalOut_(v, siteName))
         .sort((a, b) => a.time < b.time ? -1 : 1),
+      activity: actOut_(acts.find(x => x['利用者ID'] === id)),
       signs: signs.filter(x => x['利用者ID'] === id).map(x => ({ id: x['確認ID'], signer: x['確認者'], at: x['登録日時'].slice(11, 16) })),
       order: order[id] || 999
     });
@@ -133,27 +136,48 @@ function getBoard(siteId, date) {
   return { date: date, weekday: wd, now: nowHM_(), today: today_(), site: site, users: list, me: me_() };
 }
 
-/** 本人がタッチ：来た／帰るを自動で判定して記録 */
-function tap(siteId, userId) {
+/**
+ * 本人用：「きました」(mode='in') か「かえります」(mode='out') を選んで、自分を選んだとき
+ * 結果 action: in / out（記録した）, already（もう記録がある）, notyet（来た記録がない）, early（帰りの受付前）
+ */
+function press(siteId, userId, mode) {
   return withLock_(() => {
     const date = today_(), t = nowHM_();
     const site = readSites_().find(s => s.id === siteId);
+    if (!site) throw new Error('事業所が見つかりません');
     const u = findUser_(userId);
-    const r = readTable_(SH.REC).find(x => x['日付'] === date && x['事業所ID'] === siteId && x['利用者ID'] === userId);
-
-    if (!r || !r['来た時刻']) {
+    const r = readTable_(SH.REC).find(x => x['日付'] === date && x['事業所ID'] === siteId && x['利用者ID'] === userId) || {};
+    if (mode === 'in') {
+      if (r['来た時刻']) return { action: 'already', time: r['来た時刻'] };
       upsertRec_(date, siteId, u, { '来た時刻': t, '来た記録方法': '本人', '来た記録者': me_() });
-      log_('本人:来た', siteId, userId, t);
+      log_('本人:きました', siteId, userId, t);
       return { action: 'in', time: t };
     }
+    if (mode !== 'out') throw new Error('きました か かえります を えらんでね');
     if (r['帰った時刻']) return { action: 'already', time: r['帰った時刻'] };
-    if (minutes_(t) - minutes_(r['来た時刻']) < DUP_MIN) return { action: 'dup', time: r['来た時刻'] };
-    if (site.returnFrom && minutes_(t) < minutes_(site.returnFrom)) {
-      return { action: 'early', time: r['来た時刻'], returnFrom: site.returnFrom };
-    }
+    if (!r['来た時刻']) return { action: 'notyet' };
+    if (site.returnFrom && minutes_(t) < minutes_(site.returnFrom)) return { action: 'early', returnFrom: site.returnFrom };
     upsertRec_(date, siteId, u, { '帰った時刻': t, '帰った記録方法': '本人', '帰った記録者': me_() });
-    log_('本人:帰る', siteId, userId, t);
+    log_('本人:かえります', siteId, userId, t);
     return { action: 'out', time: t };
+  });
+}
+
+/** 職員：今日の活動の記録（ごはん・かつどう・からだ・連絡帳の文）を保存する */
+function saveActivity(siteId, userId, date, a) {
+  a = a || {};
+  const f = { 'ごはん': a.meal, 'かつどう': a.work, 'からだ': a.body, '連絡帳': a.note };
+  Object.keys(f).forEach(k => { f[k] = String(f[k] || '').trim().slice(0, k === '連絡帳' ? 1000 : 40); });
+  return withLock_(() => {
+    date = date || today_();
+    findUser_(userId);
+    const sh = SpreadsheetApp.getActive().getSheetByName(SH.ACT);
+    const h = HEAD['活動記録'];
+    const cur = readTable_(SH.ACT).find(x => x['日付'] === date && x['事業所ID'] === siteId && x['利用者ID'] === userId);
+    const row = [date, siteId, userId, f['ごはん'], f['かつどう'], f['からだ'], f['連絡帳'], me_(), stamp_()];
+    sh.getRange(cur ? cur._row : sh.getLastRow() + 1, 1, 1, h.length).setValues([row]);
+    log_('職員:活動記録', siteId, userId, date + ' ' + [f['ごはん'], f['かつどう'], f['からだ']].join('／'));
+    return true;
   });
 }
 
@@ -297,7 +321,7 @@ function cancelSign(signId, reason) {
 
 /* ================= GitHub版から呼ぶ入口 ================= */
 
-const API_ = { getSites, getBoard, tap, undoTap, staffSetTime, addVital, deleteVital, getVitalHistory, getSignView, saveSign, getSign, cancelSign };
+const API_ = { getSites, getBoard, press, undoTap, saveActivity, staffSetTime, addVital, deleteVital, getVitalHistory, getSignView, saveSign, getSign, cancelSign };
 
 /**
  * POST {key, who, fn, args} → {ok, result | error}
@@ -325,6 +349,7 @@ function snapshot_(b, u) {
   return JSON.stringify({
     日付: b.date, 事業所: b.site.name, 利用者ID: u.id, 氏名: u.fullName,
     来た: u.arrive, 帰った: u.leave,
+    ごはん: u.activity.meal, かつどう: u.activity.work, からだ: u.activity.body, 連絡帳: u.activity.note,
     バイタル: u.vitals.map(v => [v.scene, v.time, v.site, v.temp && v.temp + '℃', v.bpHigh && v.bpHigh + '/' + v.bpLow,
       v.pulse && '脈' + v.pulse, v.spo2 && 'SpO2 ' + v.spo2, v.memo].filter(Boolean).join(' '))
   });
@@ -372,6 +397,11 @@ function findUser_(id) {
   const u = readUsers_().find(x => x.id === String(id));
   if (!u) throw new Error('利用者が見つかりません: ' + id);
   return u;
+}
+
+function actOut_(a) {
+  a = a || {};
+  return { meal: a['ごはん'] || '', work: a['かつどう'] || '', body: a['からだ'] || '', note: a['連絡帳'] || '' };
 }
 
 function vitalOut_(v, siteName) {
