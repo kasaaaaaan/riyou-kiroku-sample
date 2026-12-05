@@ -171,7 +171,7 @@ function saveActivity(siteId, userId, date, a) {
   return withLock_(() => {
     date = date || today_();
     findUser_(userId);
-    const sh = SpreadsheetApp.getActive().getSheetByName(SH.ACT);
+    const sh = sheet_(SH.ACT);
     const h = HEAD['活動記録'];
     const cur = readTable_(SH.ACT).find(x => x['日付'] === date && x['事業所ID'] === siteId && x['利用者ID'] === userId);
     const row = [date, siteId, userId, f['ごはん'], f['かつどう'], f['からだ'], f['連絡帳'], me_(), stamp_()];
@@ -224,7 +224,7 @@ function addVital(siteId, userId, v) {
     const time = v.time ? pad_(v.time) : nowHM_();
     const id = Utilities.getUuid().slice(0, 8);
     const n = x => (x === '' || x == null) ? '' : String(Number(x));
-    SpreadsheetApp.getActive().getSheetByName(SH.VIT).appendRow([
+    sheet_(SH.VIT).appendRow([
       id, date, time, userId, u.fullName, siteId, v.scene || '随時',
       n(v.temp), n(v.bpHigh), n(v.bpLow), n(v.pulse), n(v.spo2), v.memo || '', me_(), stamp_(), ''
     ]);
@@ -238,7 +238,7 @@ function deleteVital(recordId) {
   return withLock_(() => {
     const row = readTable_(SH.VIT).find(v => v['記録ID'] === recordId);
     if (!row) throw new Error('記録が見つかりません');
-    SpreadsheetApp.getActive().getSheetByName(SH.VIT).getRange(row._row, HEAD['バイタル'].indexOf('削除') + 1).setValue('TRUE');
+    sheet_(SH.VIT).getRange(row._row, HEAD['バイタル'].indexOf('削除') + 1).setValue('TRUE');
     log_('職員:バイタル取消', row['事業所ID'], row['利用者ID'], recordId + ' ' + row['測定日'] + ' ' + row['測定時刻']);
     return true;
   });
@@ -286,7 +286,7 @@ function saveSign(siteId, userId, date, s) {
     const file = signFolder_().createFile(
       Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/png', v.date + '_' + siteId + '_' + userId + '_' + id + '.png'));
     const hash = sha256_(v.snapshot + '\n' + m[1]);
-    SpreadsheetApp.getActive().getSheetByName(SH.SIGN).appendRow([
+    sheet_(SH.SIGN).appendRow([
       id, v.date, siteId, userId, v.user.fullName, s.signer, String(s.signerName || '').slice(0, 30), String(s.reason || '').slice(0, 100),
       v.snapshot, file.getId(), hash, String(s.device || '').slice(0, 200), me_(), stamp_(), ''
     ]);
@@ -312,7 +312,7 @@ function cancelSign(signId, reason) {
   return withLock_(() => {
     const r = readTable_(SH.SIGN).find(x => x['確認ID'] === signId);
     if (!r) throw new Error('確認記録が見つかりません');
-    SpreadsheetApp.getActive().getSheetByName(SH.SIGN).getRange(r._row, HEAD['確認記録'].indexOf('取消') + 1)
+    sheet_(SH.SIGN).getRange(r._row, HEAD['確認記録'].indexOf('取消') + 1)
       .setValue(stamp_() + ' ' + String(reason).slice(0, 100));
     log_('確認:取消', r['事業所ID'], r['利用者ID'], signId + ' ' + reason);
     return true;
@@ -371,7 +371,7 @@ function signFolder_() {
 }
 
 function readTable_(name) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(name);
+  const sh = sheet_(name);
   const v = sh.getDataRange().getDisplayValues();
   const h = v[0];
   return v.slice(1).map((r, i) => {
@@ -411,7 +411,7 @@ function vitalOut_(v, siteName) {
 }
 
 function upsertRec_(date, siteId, u, fields) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(SH.REC);
+  const sh = sheet_(SH.REC);
   const h = HEAD['利用記録'];
   const cur = readTable_(SH.REC).find(x => x['日付'] === date && x['事業所ID'] === siteId && x['利用者ID'] === u.id);
   const row = cur ? h.map(k => cur[k]) : [date, siteId, u.id, u.fullName, '', '', '', '', '', '', ''];
@@ -422,7 +422,7 @@ function upsertRec_(date, siteId, u, fields) {
 }
 
 function log_(action, siteId, userId, detail) {
-  SpreadsheetApp.getActive().getSheetByName(SH.LOG).appendRow([stamp_(), action, siteId, userId, detail, me_()]);
+  sheet_(SH.LOG).appendRow([stamp_(), action, siteId, userId, detail, me_()]);
 }
 
 function withLock_(fn) {
@@ -439,3 +439,8 @@ function parseStamp_(s) { const m = String(s).match(/(\d+)-(\d+)-(\d+) (\d+):(\d
 function weekdayOf_(date) { const p = date.split('-').map(Number); return '日月火水木金土'[new Date(p[0], p[1] - 1, p[2]).getDay()]; }
 function minutes_(hm) { const p = String(hm).split(':'); return Number(p[0]) * 60 + Number(p[1]); }
 function pad_(hm) { const p = hm.split(':'); return ('0' + p[0]).slice(-2) + ':' + p[1]; }
+
+/** シートを返す。ないとき（Code.gsだけ新しくしたときなど）は setup() で足してから返す */
+function sheet_(name) {
+  return SpreadsheetApp.getActive().getSheetByName(name) || (setup(), SpreadsheetApp.getActive().getSheetByName(name));
+}
